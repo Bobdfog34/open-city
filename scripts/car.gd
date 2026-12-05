@@ -32,6 +32,14 @@ func _physics_process(delta: float) -> void:
 	var throttle := Input.get_action_strength("move_forward")
 	var reverse := Input.get_action_strength("move_back")
 	var steer_input := Input.get_action_strength("move_left") - Input.get_action_strength("move_right")
+	var touch := _touch_ui()
+	if touch and touch.active and touch.move_vector.length() > 0.15:
+		throttle += maxf(touch.move_vector.y, 0.0)
+		reverse += maxf(-touch.move_vector.y, 0.0)
+		steer_input += -touch.move_vector.x
+	throttle = clampf(throttle, 0.0, 1.0)
+	reverse = clampf(reverse, 0.0, 1.0)
+	steer_input = clampf(steer_input, -1.0, 1.0)
 	steering = lerpf(steering, steer_input * MAX_STEER, minf(delta * 5.0, 1.0))
 	var fwd_speed := -linear_velocity.dot(global_transform.basis.z)
 	var speed := linear_velocity.length()
@@ -48,6 +56,10 @@ func _physics_process(delta: float) -> void:
 	else:
 		engine_force = 0.0
 		brake = 1.0
+
+
+func _touch_ui() -> Node:
+	return get_node_or_null("/root/TouchUI")
 
 
 func _assisted(speed: float, base: float) -> float:

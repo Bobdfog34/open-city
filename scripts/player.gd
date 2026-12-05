@@ -22,12 +22,18 @@ var in_car: VehicleBody3D = null
 @onready var shape: CollisionShape3D = $Collision
 @onready var hp_label: Label = $HUD/HPLabel
 @onready var hint_label: Label = $HUD/HintLabel
+@onready var controls_label: Label = $HUD/ControlsLabel
 
 
 func _ready() -> void:
 	spawn_point = global_position
 	pivot.rotation.x = pitch
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var touch := DisplayServer.is_touchscreen_available() or OS.has_feature("mobile")
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if touch else Input.MOUSE_MODE_CAPTURED
+	if touch:
+		controls_label.visible = false
+	else:
+		controls_label.visible = true
 	_update_hud()
 
 
@@ -52,25 +58,50 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	shoot_cd -= delta
+	_apply_touch_camera()
 	if in_car:
 		_follow_car()
 		return
 	if not is_on_floor():
 		velocity.y -= gravity * delta
-	if Input.is_action_just_pressed("jump") and is_on_floor():
-		velocity.y = JUMP_VELOCITY
+	if Input.is_action_just_pressed("jump") or (active_touch() and TouchUI.consume_jump()):
+		if is_on_floor():
+			velocity.y = JUMP_VELOCITY
 	var v := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if active_touch() and TouchUI.move_vector.length() > 0.15:
+		v = TouchUI.move_vector
 	var local := Vector3(v.x, 0.0, -v.y)
 	var dir := (transform.basis * local).normalized() if v.length() > 0.1 else Vector3.ZERO
 	velocity.x = dir.x * SPEED
 	velocity.z = dir.z * SPEED
 	move_and_slide()
-	if Input.is_action_just_pressed("interact"):
+	if Input.is_action_just_pressed("interact") or (active_touch() and TouchUI.consume_interact()):
 		_try_interact()
-	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and shoot_cd <= 0.0 and Input.is_action_pressed("shoot"):
+	var want_shoot := Input.is_action_pressed("shoot") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if active_touch() and TouchUI.firing:
+		want_shoot = true
+	if want_shoot and shoot_cd <= 0.0 and not in_car:
 		shoot_cd = SHOOT_COOLDOWN
 		_shoot()
 	_update_hint()
+
+
+func active_touch() -> bool:
+	return TouchUI != null and TouchUI.active
+
+
+func _apply_touch_camera() -> void:
+	if not active_touch():
+		return
+	var ld := TouchUI.consume_look()
+	if ld == Vector2.ZERO:
+		return
+	if in_car:
+		pivot.rotation.y -= ld.x * MOUSE_SENS
+	else:
+		rotate_y(-ld.x * MOUSE_SENS)
+	pitch = clampf(pitch - ld.y * MOUSE_SENS, PITCH_MIN, PITCH_MAX)
+	pivot.rotation.x = pitch
 
 
 func _follow_car() -> void:
@@ -180,9 +211,10 @@ func _update_hud() -> void:
 
 
 func _update_hint() -> void:
+	var e_key := "E" if not active_touch() else "E (кнопка)"
 	if in_car:
-		hint_label.text = "E — выйти из машины"
+		hint_label.text = "%s — выйти из машины" % e_key
 	elif _nearest_car():
-		hint_label.text = "E — сесть в машину"
+		hint_label.text = "%s — сесть в машину" % e_key
 	else:
 		hint_label.text = ""
