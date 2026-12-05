@@ -1,5 +1,6 @@
 .godot/
 *.tmp
-export_presets.cfg
 *.translation
 .DS_Store
+build/
+android/build/
